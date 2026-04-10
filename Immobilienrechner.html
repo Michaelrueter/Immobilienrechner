@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ImmoValue – Kapitalanlage Bewertung</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', 'Helvetica Neue', sans-serif; background: #f0f3f9; color: #0d1b3e; }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { opacity: 1; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f0f3f9; }
+    ::-webkit-scrollbar-thumb { background: #a0b0d0; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo } = React;
+
+    const C = {
+      bg:           "#f0f3f9",
+      surface:      "#ffffff",
+      surfaceAlt:   "#f7f9fc",
+      border:       "#d0d9ec",
+      borderFocus:  "#1a3a7c",
+      primary:      "#1a3a7c",
+      primaryDark:  "#0f2456",
+      primaryLight: "#2a52a8",
+      accentLight:  "#e8eef8",
+      gold:         "#c8a84b",
+      text:         "#0d1b3e",
+      textMid:      "#4a5a7a",
+      textLight:    "#8a9abc",
+      green:        "#1e7a4a",
+      red:          "#a02030",
+    };
+
+    const fmt  = (n,d=2) => n==null||isNaN(n)?"–":n.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
+    const fmtE = (n,d=0) => n==null||isNaN(n)?"–":n.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d})+" €";
+    const fmtP = (n)     => n==null||isNaN(n)?"–":fmt(n)+" %";
+
+    function Field({ label, value, onChange, suffix="€", hint, step=1000, min=0 }) {
+      const [raw, setRaw]         = useState(String(value));
+      const [focused, setFocused] = useState(false);
+      return (
+        <div>
+          <label style={{display:"block",fontSize:11,color:C.textMid,marginBottom:4,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase"}}>
+            {label}
+          </label>
+          <div style={{position:"relative"}}>
+            <input
+              type="number"
+              value={focused ? raw : value}
+              step={step} min={min}
+              onChange={e => { setRaw(e.target.value); const p=parseFloat(e.target.value); if(!isNaN(p)) onChange(p); }}
+              onFocus={e => { setFocused(true); setRaw(String(value)); e.target.style.borderColor=C.borderFocus; e.target.style.boxShadow="0 0 0 3px rgba(26,58,124,0.12)"; }}
+              onBlur={e  => { setFocused(false); const p=parseFloat(e.target.value); if(isNaN(p)||e.target.value==="") setRaw(String(value)); else { onChange(p); setRaw(String(p)); } e.target.style.borderColor=C.border; e.target.style.boxShadow="none"; }}
+              style={{width:"100%",padding:"9px 38px 9px 12px",border:`1.5px solid ${C.border}`,borderRadius:8,fontSize:14,fontFamily:"inherit",color:C.text,background:C.surface,outline:"none",transition:"border-color 0.2s,box-shadow 0.2s"}}
+            />
+            <span style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",fontSize:12,color:C.textLight,pointerEvents:"none",fontWeight:600}}>{suffix}</span>
+          </div>
+          {hint && <div style={{fontSize:10,color:C.textLight,marginTop:3,lineHeight:1.4}}>{hint}</div>}
+        </div>
+      );
+    }
+
+    function Section({ title, icon, children }) {
+      return (
+        <div style={{marginBottom:28}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,borderBottom:`2px solid ${C.accentLight}`,paddingBottom:10,marginBottom:16}}>
+            {icon && <span style={{fontSize:15}}>{icon}</span>}
+            <span style={{fontSize:11,fontWeight:800,letterSpacing:"0.16em",textTransform:"uppercase",color:C.primary}}>{title}</span>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px 20px"}}>{children}</div>
+        </div>
+      );
+    }
+
+    function KPI({ label, value, sub, highlight, positive, negative }) {
+      return (
+        <div style={{
+          background: highlight ? `linear-gradient(135deg,${C.primaryDark} 0%,${C.primaryLight} 100%)` : C.surface,
+          border: `1.5px solid ${highlight ? C.gold : C.border}`,
+          borderRadius:12, padding:"18px 20px",
+          boxShadow: highlight ? "0 6px 24px rgba(26,58,124,0.25)" : "0 1px 4px rgba(0,0,0,0.06)"
+        }}>
+          <div style={{fontSize:10,fontWeight:800,letterSpacing:"0.14em",textTransform:"uppercase",color:highlight?C.gold:C.textLight,marginBottom:6}}>{label}</div>
+          <div style={{fontSize:22,fontWeight:800,fontFamily:"Georgia,serif",color:highlight?"#ffffff":positive?C.green:negative?C.red:C.text,letterSpacing:"-0.02em",lineHeight:1}}>{value}</div>
+          {sub && <div style={{fontSize:11,color:highlight?"rgba(255,255,255,0.55)":C.textLight,marginTop:6,lineHeight:1.4}}>{sub}</div>}
+        </div>
+      );
+    }
+
+    function Row({ label, val, indent, bold, highlight, positive }) {
+      return (
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"9px 0",borderBottom:`1px solid ${C.accentLight}`,paddingLeft:indent?20:0,background:highlight?C.accentLight:"transparent",borderRadius:highlight?6:0,paddingRight:highlight?8:0}}>
+          <span style={{fontSize:13,color:bold?C.text:C.textMid,fontWeight:bold?700:400}}>{label}</span>
+          <span style={{fontSize:13,fontWeight:bold?700:500,color:highlight?(positive?C.green:C.red):bold?(val>=0?C.green:C.red):C.text,fontFamily:"Georgia,serif"}}>{fmtE(val)}</span>
+        </div>
+      );
+    }
+
+    const YEAR_COUNT = 10;
+
+    function ImmoRechner() {
+      const [kaufpreis,          setKaufpreis]          = useState(250000);
+      const [grunderwerbsteuer,  setGrunderwerbsteuer]  = useState(3.5);
+      const [notarKosten,        setNotarKosten]        = useState(1.5);
+      const [maklerprovision,    setMaklerprovision]    = useState(3.57);
+      const [renovierung,        setRenovierung]        = useState(0);
+      const [kaltmieteMonat,     setKaltmieteMonat]     = useState(900);
+      const [mietausfallWagnis,  setMietausfallWagnis]  = useState(2);
+      const [mietsteigerungJahr, setMietsteigerungJahr] = useState(1.5);
+      const [verwaltungJahr,     setVerwaltungJahr]     = useState(300);
+      const [instandhaltungQm,   setInstandhaltungQm]   = useState(10);
+      const [wohnflaeche,        setWohnflaeche]        = useState(55);
+      const [sonstigeKosten,     setSonstigeKosten]     = useState(200);
+      const [eigenkapital,       setEigenkapital]       = useState(80000);
+      const [zinssatz,           setZinssatz]           = useState(3.9);
+      const [tilgung,            setTilgung]            = useState(2.0);
+      const [gebaeudanteil,      setGebaeudeanteil]     = useState(80);
+      const [afaSatz,            setAfaSatz]            = useState(2);
+      const [steuersatz,         setSteuersatz]         = useState(42);
+      const [exitFaktor,         setExitFaktor]         = useState(20);
+      const [wertsteigerungJahr, setWertsteigerungJahr] = useState(1.0);
+      const [activeTab,          setActiveTab]          = useState("eingabe");
+
+      const calc = useMemo(() => {
+        const nebenkosten       = kaufpreis*(grunderwerbsteuer+notarKosten+maklerprovision)/100;
+        const gesamtinvestition = kaufpreis+nebenkosten+renovierung;
+        const fremdkapital      = gesamtinvestition-eigenkapital;
+        const kaltmieteJahr     = kaltmieteMonat*12;
+        const mietNetto         = kaltmieteJahr*(1-mietausfallWagnis/100);
+        const instandJahr       = instandhaltungQm*wohnflaeche;
+        const bewirtschaftung   = verwaltungJahr+instandJahr+sonstigeKosten;
+        const nettomiet         = mietNetto-bewirtschaftung;
+        const zinsenJahr        = fremdkapital*zinssatz/100;
+        const tilgungJahr       = fremdkapital*tilgung/100;
+        const annuitaet         = zinsenJahr+tilgungJahr;
+        const gebaeudewert      = kaufpreis*gebaeudanteil/100;
+        const afaJahr           = gebaeudewert*afaSatz/100;
+        const cfVorSt           = nettomiet-annuitaet;
+        const werbungskosten    = bewirtschaftung+zinsenJahr+afaJahr;
+        const zvE               = mietNetto-werbungskosten;
+        const steuerJahr        = zvE*steuersatz/100;
+        const cfNachSt          = cfVorSt-steuerJahr;
+        const brutto            = (kaltmieteJahr/gesamtinvestition)*100;
+        const netto             = (nettomiet/gesamtinvestition)*100;
+        const faktor            = gesamtinvestition/kaltmieteJahr;
+        const ekRendite         = eigenkapital>0?(cfNachSt/eigenkapital)*100:0;
+
+        const jahre = [];
+        let restschuld=fremdkapital, aktMiete=kaltmieteJahr, kumVor=0, kumNach=0;
+        for(let j=1;j<=YEAR_COUNT;j++){
+          if(j>1) aktMiete*=(1+mietsteigerungJahr/100);
+          const aN  = aktMiete*(1-mietausfallWagnis/100)-bewirtschaftung;
+          const aZ  = restschuld*zinssatz/100;
+          const aT  = Math.min(restschuld,fremdkapital*tilgung/100);
+          const aCFv= aN-aZ-aT;
+          const aZvE= aN-aZ-afaJahr;
+          const aSt = aZvE*steuersatz/100;
+          const aCFn= aCFv-aSt;
+          kumVor   += aCFv;
+          kumNach  += aCFn;
+          restschuld= Math.max(0,restschuld-aT);
+          const exitP = Math.max(aktMiete*exitFaktor, kaufpreis*Math.pow(1+wertsteigerungJahr/100,j));
+          const ekExit= exitP-restschuld;
+          jahre.push({j,aktMiete,aCFv,aCFn,aSt,kumVor,kumNach,restschuld,exitP,ekExit,gewinn:ekExit-eigenkapital+kumNach});
+        }
+
+        return {nebenkosten,gesamtinvestition,fremdkapital,kaltmieteJahr,mietNetto,bewirtschaftung,nettomiet,zinsenJahr,tilgungJahr,annuitaet,afaJahr,gebaeudewert,werbungskosten,zvE,steuerJahr,cfVorSt,cfNachSt,brutto,netto,faktor,ekRendite,jahre};
+      }, [kaufpreis,grunderwerbsteuer,notarKosten,maklerprovision,renovierung,kaltmieteMonat,mietausfallWagnis,mietsteigerungJahr,verwaltungJahr,instandhaltungQm,wohnflaeche,sonstigeKosten,eigenkapital,zinssatz,tilgung,gebaeudanteil,afaSatz,steuersatz,exitFaktor,wertsteigerungJahr]);
+
+      const tabBtn = (t) => ({
+        flex:1, padding:"11px 8px", border:"none", borderRadius:8, cursor:"pointer",
+        fontSize:13, fontWeight:700, fontFamily:"inherit", letterSpacing:"0.02em",
+        background: activeTab===t ? C.primary : "transparent",
+        color:      activeTab===t ? "#ffffff"  : C.textMid,
+        transition: "all 0.2s",
+      });
+
+      return (
+        <div style={{minHeight:"100vh",background:C.bg}}>
+
+          {/* HEADER */}
+          <div style={{background:`linear-gradient(135deg,${C.primaryDark} 0%,${C.primary} 55%,${C.primaryLight} 100%)`,padding:"36px 40px 28px",borderBottom:`3px solid ${C.gold}`}}>
+            <div style={{maxWidth:980,margin:"0 auto"}}>
+              <div style={{fontSize:11,letterSpacing:"0.22em",color:C.gold,textTransform:"uppercase",marginBottom:6,fontWeight:700}}>Kapitalanlage · Analyse</div>
+              <h1 style={{margin:0,fontSize:38,fontFamily:"Georgia,serif",color:"#ffffff",fontWeight:700,letterSpacing:"-0.02em"}}>ImmoValue</h1>
+              <p style={{margin:"6px 0 0",color:"rgba(255,255,255,0.55)",fontSize:14}}>Professionelle Einwertung · inkl. AfA & Steuerbetrachtung vor/nach Steuern</p>
+            </div>
+          </div>
+
+          <div style={{maxWidth:980,margin:"0 auto",padding:"32px 40px 60px"}}>
+
+            {/* TABS */}
+            <div style={{display:"flex",gap:6,marginBottom:32,background:C.surface,borderRadius:12,padding:6,border:`1px solid ${C.border}`,boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}}>
+              {[["eingabe","🏠 Eingabe"],["ergebnis","📊 Kennzahlen"],["szenario","📈 10-Jahres-Szenario"]].map(([k,l])=>(
+                <button key={k} style={tabBtn(k)} onClick={()=>setActiveTab(k)}>{l}</button>
+              ))}
+            </div>
+
+            {/* EINGABE */}
+            {activeTab==="eingabe" && (
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:32}}>
+                <div>
+                  <Section title="Kaufdaten" icon="🏷️">
+                    <Field label="Kaufpreis" value={kaufpreis} onChange={setKaufpreis} step={5000} />
+                    <Field label="Grunderwerbsteuer" value={grunderwerbsteuer} onChange={setGrunderwerbsteuer} suffix="%" step={0.5} hint="Bayern: 3,5 % · NRW: 6,5 %" />
+                    <Field label="Notar & Grundbuch" value={notarKosten} onChange={setNotarKosten} suffix="%" step={0.1} hint="Typisch 1,5–2,0 %" />
+                    <Field label="Maklerprovision" value={maklerprovision} onChange={setMaklerprovision} suffix="%" step={0.1} hint="Käuferanteil (z.B. 3,57 %)" />
+                    <Field label="Renovierung / Sanierung" value={renovierung} onChange={setRenovierung} step={1000} hint="Einmalige Investition nach Kauf" />
+                  </Section>
+                  <Section title="Mieteinnahmen" icon="💶">
+                    <Field label="Kaltmiete / Monat" value={kaltmieteMonat} onChange={setKaltmieteMonat} step={50} />
+                    <Field label="Mietausfallwagnis" value={mietausfallWagnis} onChange={setMietausfallWagnis} suffix="%" step={0.5} hint="Typisch 2–4 %" />
+                    <Field label="Mietsteigerung p.a." value={mietsteigerungJahr} onChange={setMietsteigerungJahr} suffix="%" step={0.1} hint="Für 10-Jahres-Szenario" />
+                  </Section>
+                  <Section title="AfA & Steuern" icon="📋">
+                    <Field label="Gebäudeanteil am Kaufpreis" value={gebaeudanteil} onChange={setGebaeudeanteil} suffix="%" step={1} hint="Rest = Grundstück (nicht absetzbar)" />
+                    <Field label="AfA-Satz p.a." value={afaSatz} onChange={setAfaSatz} suffix="%" step={0.5} hint="Standard: 2 % · Altbau vor 1925: 2,5 % · Neubau ab 2023: 3 %" />
+                    <Field label="Persönlicher Steuersatz" value={steuersatz} onChange={setSteuersatz} suffix="%" step={1} hint="Grenzsteuersatz (Spitzensteuersatz: 42–45 %)" />
+                  </Section>
+                </div>
+                <div>
+                  <Section title="Bewirtschaftungskosten" icon="🔧">
+                    <Field label="Wohnfläche" value={wohnflaeche} onChange={setWohnflaeche} suffix="m²" step={1} />
+                    <Field label="Verwaltung p.a." value={verwaltungJahr} onChange={setVerwaltungJahr} step={50} hint="Hausverwaltungsgebühr" />
+                    <Field label="Instandhaltung / m²" value={instandhaltungQm} onChange={setInstandhaltungQm} step={1} hint="Heidelberger Tabelle: 7–14 €/m²/Jahr" />
+                    <Field label="Sonstige Kosten p.a." value={sonstigeKosten} onChange={setSonstigeKosten} step={50} hint="Versicherung, Steuerberater etc." />
+                  </Section>
+                  <Section title="Finanzierung" icon="🏦">
+                    <Field label="Eigenkapital" value={eigenkapital} onChange={setEigenkapital} step={5000} />
+                    <Field label="Zinssatz p.a." value={zinssatz} onChange={setZinssatz} suffix="%" step={0.05} />
+                    <Field label="Tilgung p.a." value={tilgung} onChange={setTilgung} suffix="%" step={0.1} hint="Empfehlung: mind. 2 %" />
+                  </Section>
+                  <Section title="Exit-Annahmen" icon="🎯">
+                    <Field label="Exit-Faktor (Jahresmieten)" value={exitFaktor} onChange={setExitFaktor} suffix="x" step={0.5} hint="Realistisch: 15–25x" />
+                    <Field label="Wertsteigerung p.a." value={wertsteigerungJahr} onChange={setWertsteigerungJahr} suffix="%" step={0.1} />
+                  </Section>
+                </div>
+              </div>
+            )}
+
+            {/* KENNZAHLEN */}
+            {activeTab==="ergebnis" && (
+              <div>
+                <div style={{background:C.accentLight,border:`1px solid ${C.border}`,borderRadius:12,padding:"14px 20px",marginBottom:28,fontSize:13,color:C.textMid,display:"flex",gap:24,flexWrap:"wrap"}}>
+                  {[["Gesamtinvestition",fmtE(calc.gesamtinvestition)],["Nebenkosten",fmtE(calc.nebenkosten)],["Fremdkapital",fmtE(calc.fremdkapital)],["Annuität/Monat",fmtE(calc.annuitaet/12)],["AfA p.a.",fmtE(calc.afaJahr)],["ZvE p.a.",fmtE(calc.zvE)]].map(([k,v])=>(
+                    <div key={k}><span style={{color:C.textLight}}>{k}: </span><strong style={{color:C.primary}}>{v}</strong></div>
+                  ))}
+                </div>
+
+                <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.14em",textTransform:"uppercase",color:C.primary,marginBottom:12}}>Renditekennzahlen</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:28}}>
+                  <KPI label="Bruttomietrendite"  value={fmtP(calc.brutto)}    sub="Kaltmiete / Gesamtinvestition"  positive={calc.brutto>=5}    negative={calc.brutto<4} />
+                  <KPI label="Nettomietrendite"   value={fmtP(calc.netto)}     sub="Nach Bewirtschaftungskosten"   positive={calc.netto>=3.5}   negative={calc.netto<2.5} />
+                  <KPI label="Faktor"             value={`${fmt(calc.faktor,1)}x`} sub="Jahresmieten"             positive={calc.faktor<=20}   negative={calc.faktor>28} />
+                  <KPI label="EK-Rendite (netto)" value={fmtP(calc.ekRendite)} sub="Cashflow nach St. / EK"        positive={calc.ekRendite>=4} negative={calc.ekRendite<0} />
+                </div>
+
+                <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.14em",textTransform:"uppercase",color:C.primary,marginBottom:12}}>Cashflow-Übersicht</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16,marginBottom:28}}>
+                  <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"22px 24px",boxShadow:"0 2px 10px rgba(0,0,0,0.06)"}}>
+                    <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.12em",textTransform:"uppercase",color:C.textLight,marginBottom:14}}>Vor Steuern · Liquidität</div>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:14}}>
+                      <div>
+                        <div style={{fontSize:34,fontWeight:800,fontFamily:"Georgia,serif",color:calc.cfVorSt>=0?C.green:C.red,lineHeight:1}}>{fmtE(calc.cfVorSt/12)}</div>
+                        <div style={{fontSize:12,color:C.textLight,marginTop:4}}>pro Monat</div>
+                      </div>
+                      <div style={{textAlign:"right"}}>
+                        <div style={{fontSize:20,fontWeight:700,color:calc.cfVorSt>=0?C.green:C.red}}>{fmtE(calc.cfVorSt)}</div>
+                        <div style={{fontSize:12,color:C.textLight,marginTop:2}}>pro Jahr</div>
+                      </div>
+                    </div>
+                    <div style={{paddingTop:14,borderTop:`1px solid ${C.accentLight}`,fontSize:12,color:C.textMid}}>Liquidität nach Zins & Tilgung – vor Steuerzahlung</div>
+                  </div>
+                  <div style={{background:`linear-gradient(135deg,${C.primaryDark} 0%,${C.primaryLight} 100%)`,border:`1.5px solid ${C.gold}`,borderRadius:12,padding:"22px 24px",boxShadow:"0 6px 28px rgba(26,58,124,0.28)"}}>
+                    <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.12em",textTransform:"uppercase",color:C.gold,marginBottom:14}}>Nach Steuern · Real</div>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:14}}>
+                      <div>
+                        <div style={{fontSize:34,fontWeight:800,fontFamily:"Georgia,serif",color:calc.cfNachSt>=0?"#7de8a8":"#ff8fa0",lineHeight:1}}>{fmtE(calc.cfNachSt/12)}</div>
+                        <div style={{fontSize:12,color:"rgba(255,255,255,0.45)",marginTop:4}}>pro Monat</div>
+                      </div>
+                      <div style={{textAlign:"right"}}>
+                        <div style={{fontSize:20,fontWeight:700,color:calc.cfNachSt>=0?"#7de8a8":"#ff8fa0"}}>{fmtE(calc.cfNachSt)}</div>
+                        <div style={{fontSize:12,color:"rgba(255,255,255,0.45)",marginTop:2}}>pro Jahr</div>
+                      </div>
+                    </div>
+                    <div style={{paddingTop:14,borderTop:"1px solid rgba(255,255,255,0.15)",fontSize:12,color:"rgba(255,255,255,0.5)"}}>
+                      Steuersatz {steuersatz}% · AfA {fmtE(calc.afaJahr)} p.a. · Steuer {fmtE(calc.steuerJahr)} p.a.
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.14em",textTransform:"uppercase",color:C.primary,marginBottom:12}}>Detailaufschlüsselung p.a.</div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:20}}>
+                  <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"18px 22px"}}>
+                    <div style={{fontSize:11,fontWeight:700,color:C.textLight,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:12}}>Liquiditätsrechnung</div>
+                    <Row label="Kaltmiete (brutto)"     val={calc.kaltmieteJahr} />
+                    <Row label="– Mietausfallwagnis"    val={-(calc.kaltmieteJahr-calc.mietNetto)} indent />
+                    <Row label="– Bewirtschaftung"      val={-calc.bewirtschaftung} indent />
+                    <Row label="= Nettomieteinnahmen"   val={calc.nettomiet} bold />
+                    <Row label="– Zinsen"               val={-calc.zinsenJahr} indent />
+                    <Row label="– Tilgung"              val={-calc.tilgungJahr} indent />
+                    <Row label="= Cashflow vor Steuern" val={calc.cfVorSt} bold highlight positive={calc.cfVorSt>=0} />
+                  </div>
+                  <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"18px 22px"}}>
+                    <div style={{fontSize:11,fontWeight:700,color:C.textLight,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:12}}>Steuerliche Berechnung</div>
+                    <Row label="Mieteinnahmen (netto)"                      val={calc.mietNetto} />
+                    <Row label="– Bewirtschaftung"                          val={-calc.bewirtschaftung} indent />
+                    <Row label="– Zinsen (Werbungskosten)"                  val={-calc.zinsenJahr} indent />
+                    <Row label={`– AfA (${afaSatz}% von ${gebaeudanteil}% des KP)`} val={-calc.afaJahr} indent />
+                    <Row label="= Zu versteuerndes Einkommen"               val={calc.zvE} bold />
+                    <Row label={`– Einkommensteuer (${steuersatz}%)`}       val={-calc.steuerJahr} indent />
+                    <Row label="= Cashflow nach Steuern"                    val={calc.cfNachSt} bold highlight positive={calc.cfNachSt>=0} />
+                  </div>
+                </div>
+                <div style={{marginTop:14,fontSize:11,color:C.textLight,textAlign:"center"}}>
+                  * Steuerberechnung vereinfacht · Grenzsteuersatz auf Mieteinkünfte · Keine Steuerberatung · Kirchensteuer/Soli nicht enthalten
+                </div>
+              </div>
+            )}
+
+            {/* SZENARIO */}
+            {activeTab==="szenario" && (
+              <div>
+                <div style={{background:C.accentLight,border:`1px solid ${C.border}`,borderRadius:12,padding:"14px 20px",marginBottom:24,fontSize:13,color:C.textMid,display:"flex",gap:24,flexWrap:"wrap"}}>
+                  {[["Mietsteigerung",`${mietsteigerungJahr}% p.a.`],["Wertsteigerung",`${wertsteigerungJahr}% p.a.`],["Exit-Faktor",`${exitFaktor}x`],["Zinssatz",`${zinssatz}%`],["Steuersatz",`${steuersatz}%`],["AfA",`${fmtE(calc.afaJahr)}/Jahr`]].map(([k,v])=>(
+                    <div key={k}><span style={{color:C.textLight}}>{k}: </span><strong style={{color:C.primary}}>{v}</strong></div>
+                  ))}
+                </div>
+                <div style={{overflowX:"auto",borderRadius:12,border:`1px solid ${C.border}`,boxShadow:"0 2px 12px rgba(0,0,0,0.07)"}}>
+                  <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+                    <thead>
+                      <tr style={{background:C.primary}}>
+                        {["Jahr","Jahresmiete","CF vor St.","CF nach St.","Steuer","Kum. CF netto","Restschuld","Exit-Wert","EK nach Exit","Gesamtgewinn"].map(h=>(
+                          <th key={h} style={{padding:"11px 12px",textAlign:"right",fontSize:10,fontWeight:800,letterSpacing:"0.05em",color:"#ffffff",whiteSpace:"nowrap",textTransform:"uppercase"}}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {calc.jahre.map((r,i)=>(
+                        <tr key={r.j} style={{background:i%2===0?C.surface:C.surfaceAlt}}>
+                          <td style={{padding:"9px 12px",textAlign:"right",fontWeight:800,color:C.primary}}>{r.j}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right"}}>{fmtE(r.aktMiete)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right",color:r.aCFv>=0?C.green:C.red,fontWeight:600}}>{fmtE(r.aCFv)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right",color:r.aCFn>=0?C.green:C.red,fontWeight:700}}>{fmtE(r.aCFn)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right",color:C.textMid}}>{fmtE(-r.aSt)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right",color:r.kumNach>=0?C.green:C.red,fontWeight:600}}>{fmtE(r.kumNach)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right",color:C.textMid}}>{fmtE(r.restschuld)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right"}}>{fmtE(r.exitP)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right",fontWeight:600}}>{fmtE(r.ekExit)}</td>
+                          <td style={{padding:"9px 12px",textAlign:"right",fontWeight:800,color:r.gewinn>=0?C.green:C.red}}>{fmtE(r.gewinn)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{marginTop:14,padding:"12px 18px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,fontSize:11,color:C.textLight,lineHeight:1.6}}>
+                  * Gesamtgewinn = EK nach Exit − eingesetztes EK + kum. Netto-Cashflow · Veräußerungsgewinn außerhalb Spekulationsfrist (10 Jahre) steuerfrei · Keine Steuer- oder Anlageberatung
+                </div>
+              </div>
+            )}
+
+            {/* Navigation */}
+            <div style={{marginTop:32,display:"flex",justifyContent:"flex-end"}}>
+              <button
+                onClick={()=>setActiveTab(activeTab==="eingabe"?"ergebnis":activeTab==="ergebnis"?"szenario":"eingabe")}
+                onMouseOver={e=>e.currentTarget.style.background=C.primaryDark}
+                onMouseOut={e=>e.currentTarget.style.background=C.primary}
+                style={{padding:"13px 32px",background:C.primary,color:"#ffffff",border:"none",borderRadius:10,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",letterSpacing:"0.04em",boxShadow:"0 4px 16px rgba(26,58,124,0.3)",transition:"background 0.2s"}}
+              >
+                {activeTab==="eingabe"?"→ Kennzahlen anzeigen":activeTab==="ergebnis"?"→ 10-Jahres-Szenario":"↑ Zurück zur Eingabe"}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<ImmoRechner />);
+  </script>
+</body>
+</html>
